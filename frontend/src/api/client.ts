@@ -91,6 +91,8 @@ export interface BrowseResult {
 export interface SearchResult {
   results: SeriesCard[];
   page: number;
+  hasMore: boolean;
+  cursor?: string;
 }
 
 /** 分集简要信息。 */
@@ -116,6 +118,7 @@ export interface SeriesDetail {
   cover: string;
   description: string;
   episodes: EpisodeBrief[];
+  tags?: string[];
   saved_progress?: SavedProgress;
   is_favorite: boolean;
 }
@@ -235,8 +238,11 @@ export const api = {
     request<BrowseResult>(
       `/api/catalog?category=${encodeURIComponent(category)}&genre=${encodeURIComponent(genre)}&page=${page}`,
     ),
-  search: (keyword: string, page: number) =>
-    request<SearchResult>(`/api/search?q=${encodeURIComponent(keyword)}&page=${page}`),
+  search: (keyword: string, page: number, cursor?: string) => {
+    const params = new URLSearchParams({ q: keyword, page: String(page) });
+    if (cursor) params.set('cursor', cursor);
+    return request<SearchResult>(`/api/search?${params.toString()}`);
+  },
   series: (id: string) => request<SeriesDetail>(`/api/series/${encodeURIComponent(id)}`),
   play: (vid: string) => request<PlayInfo>(`/api/play/${encodeURIComponent(vid)}`),
 

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"hgplayer/internal/hgproto"
+	"hgplayer/internal/og"
 )
 
 // handleCatalog 返回剧场目录（分类 / 题材 / 分页）。
@@ -35,14 +35,15 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	keyword := q.Get("q")
 	page := atoiDefault(q.Get("page"), 1)
+	cursor := q.Get("cursor")
 
-	res, err := s.proto.Search(r.Context(), keyword, page)
+	res, err := s.proto.Search(r.Context(), keyword, page, cursor)
 	if err != nil {
 		s.writeProtoError(w, err)
 		return
 	}
-	// 记录最近搜索（失败不影响结果）。
-	if keyword != "" {
+	// 仅首次检索记入搜索历史，续页「加载更多」不重复落盘。
+	if keyword != "" && cursor == "" {
 		_ = s.archive.UpdateSearchHistory("add", keyword)
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -55,9 +56,9 @@ func (s *Server) handleSeries(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 
-	var progress *hgproto.SavedProgress
+	var progress *og.SavedProgress
 	if p, ok := s.archive.Progress(id); ok {
-		progress = &hgproto.SavedProgress{
+		progress = &og.SavedProgress{
 			EpisodeIndex: p.Episode,
 			PositionSec:  int(p.Position),
 			DurationSec:  int(p.Duration),
@@ -102,7 +103,7 @@ func (s *Server) writeProtoError(w http.ResponseWriter, err error) {
 	s.logger.Warn("协议请求失败", "err", err.Error())
 	status := http.StatusBadGateway
 	// 输入类错误返回 400，便于前端区分「参数问题」与「上游问题」。
-	if hgproto.IsInputError(err) {
+	if og.IsInputError(err) {
 		status = http.StatusBadRequest
 	}
 	writeJSON(w, status, errorResponse{Code: "PROTO_ERROR", Error: err.Error()})

@@ -44,6 +44,9 @@ const loading = ref(false);
 // —— 搜索 ——
 const keyword = ref('');
 const searchResults = ref<SeriesCard[]>([]);
+const searchCursor = ref('');
+const searchHasMore = ref(false);
+const searchBusy = ref(false);
 const recentSearches = ref<string[]>([]);
 const searchedKeyword = ref('');
 
@@ -208,13 +211,54 @@ async function doSearch() {
   loading.value = true;
   notice.value = '';
   try {
-    searchResults.value = (await api.search(q, 1)).results;
+    const res = await api.search(q, 1);
+    searchResults.value = res.results.filter((c) => c.episode_count > 0);
+    searchCursor.value = res.cursor ?? '';
+    searchHasMore.value = res.hasMore;
     recentSearches.value = (await api.searchHistory()).history ?? [];
   } catch (err) {
     notice.value = err instanceof ApiException ? err.message : String(err);
     searchResults.value = [];
+    searchHasMore.value = false;
+    searchCursor.value = '';
   } finally {
     loading.value = false;
+  }
+}
+
+// loadMoreSearch 续取下一页搜索结果，按 series_id 去重累积。
+async function loadMoreSearch() {
+  if (!searchHasMore.value || searchBusy.value) return;
+  const q = searchedKeyword.value;
+  if (!q) return;
+  searchBusy.value = true;
+  notice.value = '';
+  try {
+    const res = await api.search(q, 1, searchCursor.value);
+    const seen = new Set(searchResults.value.map((c) => c.series_id));
+
+    /*
+    for (const card of res.results) {
+      if (!seen.has(card.series_id)) {
+        seen.add(card.series_id);
+        searchResults.value.push(card);
+      }
+    }
+    */
+    searchResults.value.push(...res.results.reduce<SeriesCard[]>((acc, cur) => {
+      if (!seen.has(cur.series_id) && cur.episode_count > 0) {
+        seen.add(cur.series_id);
+        acc.push(cur);
+      }
+      return acc;
+    }, []));
+
+    searchCursor.value = res.cursor ?? '';
+    searchHasMore.value = res.hasMore;
+  } catch (err) {
+    notice.value = err instanceof ApiException ? err.message : String(err);
+  } finally {
+    searchBusy.value = false;
   }
 }
 
@@ -976,7 +1020,7 @@ function openHistoryItem(item: ArchiveProgress) {
               </div>
               <div class="poster-title">{{ card.series_title }}</div>
               <div class="poster-sub">
-                {{ card.tags.length ? card.tags.join(' · ') : card.description || '—' }}
+                {{ card.tags?.length ? card.tags.join(' · ') : card.description || '—' }}
               </div>
             </article>
           </div>
@@ -1024,6 +1068,12 @@ function openHistoryItem(item: ArchiveProgress) {
                 {{ card.tags.length ? card.tags.join(' · ') : card.description || '—' }}
               </div>
             </article>
+          </div>
+
+          <div v-if="searchHasMore" class="loading-more">
+            <button class="btn-ghost" :disabled="searchBusy" @click="loadMoreSearch">
+              {{ searchBusy ? '加载中…' : '加载更多' }}
+            </button>
           </div>
         </template>
 

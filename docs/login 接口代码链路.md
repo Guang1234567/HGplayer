@@ -1,5 +1,7 @@
 追完了。`POST /api/account/login` 这条链路的完整堆栈如下（从上到下）。
 
+> 备注（2026-12-01）：下文提到的 `hgproto` / `sign` / `upstream` / `device` 本地包已整体移除，协议相关能力改由 openhongguo SDK（fork `dev` 分支）+ `internal/og` 适配层承担；登录链路仍是纯本地内存会话，未接入上游。
+
 ## 总览
 
 ```

@@ -1,15 +1,16 @@
 package server
 
 import (
-	"context"
 	"errors"
-
-	"hgplayer/internal/hgproto"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/beilunyang/openhongguo/sdk"
+
+	"hgplayer/internal/og"
 )
 
 func newTestServer(token string) *Server {
@@ -20,7 +21,7 @@ func newTestServer(token string) *Server {
 			return 0, nil, http.ErrNotSupported
 		},
 	}
-	return New(cfg, nil)
+	return New(cfg)
 }
 
 func TestVersionEndpoint(t *testing.T) {
@@ -91,18 +92,12 @@ func TestSessionGuardPassesMedia(t *testing.T) {
 func TestWriteProtoErrorMapping(t *testing.T) {
 	s := newTestServer("tok")
 
-	var client hgproto.Client
-	_, inputErr := client.Search(context.Background(), "  ", 1)
-	if inputErr == nil {
-		t.Fatal("空关键词应返回错误")
-	}
-
 	cases := []struct {
 		name string
 		err  error
 		want int
 	}{
-		{"输入错误", inputErr, http.StatusBadRequest},
+		{"输入错误", sdk.ErrParamInvalid, http.StatusBadRequest},
 		{"上游失败", errors.New("官网分集列表为空"), http.StatusBadGateway},
 	}
 	for _, tc := range cases {
@@ -113,5 +108,15 @@ func TestWriteProtoErrorMapping(t *testing.T) {
 				t.Fatalf("status = %d, want %d", rr.Code, tc.want)
 			}
 		})
+	}
+}
+
+// TestInputErrorSentinel 确认适配层把 SDK 参数错误哨兵识别为输入错误。
+func TestInputErrorSentinel(t *testing.T) {
+	if !og.IsInputError(sdk.ErrParamInvalid) {
+		t.Fatal("ErrParamInvalid 应被识别为输入错误")
+	}
+	if og.IsInputError(errors.New("上游失败")) {
+		t.Fatal("普通上游错误不应识别为输入错误")
 	}
 }

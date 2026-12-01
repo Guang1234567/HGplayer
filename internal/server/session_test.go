@@ -49,7 +49,7 @@ func TestProtoRoutesRequireSession(t *testing.T) {
 // TestProtoRoutesWithoutClient 验证未配置协议客户端时返回 503（而非 500/404）。
 func TestProtoRoutesWithoutClient(t *testing.T) {
 	cfg := Config{Version: "t", SessionToken: "tok"}
-	s := New(cfg, nil)
+	s := New(cfg)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/catalog", nil)
 	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "tok"})

@@ -28,7 +28,7 @@ func newMediaServer(t *testing.T, provider MediaProvider) *Server {
 		SessionToken:  "tok",
 		MediaProvider: provider,
 	}
-	return New(cfg, nil)
+	return New(cfg)
 }
 
 // TestMediaRange206 验证 Range 请求返回 206 + Content-Range。

@@ -81,8 +81,8 @@
     {
       "name": "全栈: Vite + Go",
       "configurations": [
-        "前端: Vite Dev (9245)",
-        "Go: Launch DEV"
+        "Go: Launch DEV",
+        "前端: 附加 WebView2 (9222)",
       ],
       "stopAll": true
     }

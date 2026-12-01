@@ -14,16 +14,15 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"hgplayer/internal/apppath"
-	"hgplayer/internal/device"
-	"hgplayer/internal/hgproto"
 	"hgplayer/internal/logx"
 	"hgplayer/internal/media"
+	"hgplayer/internal/og"
 	"hgplayer/internal/server"
-	"hgplayer/internal/sign"
 )
 
 // Wails 使用 Go 的 embed 把前端产物嵌入二进制。
@@ -184,7 +183,7 @@ func lanAddrs() []string {
 	return out
 }
 
-// newApp 初始化数据目录、设备身份、协议客户端与应用服务。
+// newApp 初始化数据目录、协议客户端与应用服务。
 func newApp() (*app, error) {
 	dirs, err := apppath.Resolve()
 	if err != nil {
@@ -201,40 +200,13 @@ func newApp() (*app, error) {
 		TailLines: 200,
 	})
 
-	// 加载或生成匿名设备身份。
-	info, exists, err := device.Load(dirs.Data)
+	// 匿名设备档案由 SDK 的 ProfileStore 持久化；档案文件放在数据目录，
+	// 跨运行沿用同一身份，避免每次启动都重新注册设备。
+	profilePath := filepath.Join(dirs.Data, "anonymous.json")
+	proto, err := og.New(profilePath, logger)
 	if err != nil {
-		logger.Warn("加载设备身份失败", "err", err)
+		return nil, err
 	}
-	if !exists {
-		info = device.Generate()
-		if err := device.Save(dirs.Data, info); err != nil {
-			logger.Warn("保存设备身份失败", "err", err)
-		}
-		logger.Info("已生成匿名设备身份", "device_id", info.DeviceID)
-	} else {
-		logger.Info("已加载本地设备身份", "device_id", info.DeviceID)
-	}
-
-	signer := sign.PlayerSigner{}
-	var proto *hgproto.Client
-	// registerDevice 注册一台新设备并替换当前身份（同时持久化）。
-	registerDevice := func(ctx context.Context) (hgproto.Device, error) {
-		fresh, err := proto.RegisterDevice(ctx)
-		if err != nil {
-			return hgproto.Device{}, err
-		}
-		if saveErr := device.Save(dirs.Data, deviceInfoOf(fresh)); saveErr != nil {
-			logger.Warn("保存新设备身份失败", "err", saveErr)
-		}
-		proto.SetDevice(fresh)
-		logger.Info("已注册新的匿名设备", "device_id", fresh.DeviceID)
-		return fresh, nil
-	}
-	proto = hgproto.NewClient(signer, deviceOf(info),
-		// 取址被平台按设备限流时注册一台新设备，并持久化。
-		hgproto.WithDeviceRegistrar(registerDevice),
-	)
 
 	svc := server.New(server.Config{
 		Version:      version,
@@ -244,20 +216,19 @@ func newApp() (*app, error) {
 		Proto:        proto,
 		MediaProxy: media.NewProxy(streamResolver{proto: proto},
 			media.WithLogger(logger),
-			// 取址失败（200 空响应）时换设备重取一次，避免整次播放 502。
+			// 取址失败时换一台匿名设备重取一次，避免整次播放 502。
 			media.WithRefresher(func(ctx context.Context) error {
-				_, err := registerDevice(ctx)
-				return err
+				return proto.ResetDevice(ctx)
 			}),
 		),
-	}, signer)
+	})
 
 	return &app{dirs: dirs, logger: logger, svc: svc}, nil
 }
 
 // streamResolver 把协议层取址适配为媒体代理需要的解析器。
 type streamResolver struct {
-	proto *hgproto.Client
+	proto *og.Client
 }
 
 // ResolveStream 解析分集标识到片源。
@@ -275,7 +246,7 @@ func (s streamResolver) ResolveStream(ctx context.Context, vid string) (media.St
 }
 
 // backupURLs 收集备用片源地址（同一集的其它 CDN 节点）。
-func backupURLs(info *hgproto.PlayInfo) []string {
+func backupURLs(info *og.PlayInfo) []string {
 	if info.BackupURL == "" || info.BackupURL == info.URL {
 		return nil
 	}
@@ -314,54 +285,3 @@ func randomToken() string {
 
 // version 由构建期注入。
 var version = "0.1.0"
-
-// deviceOf 把持久化的设备身份映射为协议层设备。
-//
-// 机型档案为空时由协议层套用默认档案；注册过的设备带自己的档案。
-func deviceOf(info device.Info) hgproto.Device {
-	return hgproto.Device{
-		DeviceID:        info.DeviceID,
-		IID:             info.IID,
-		CDID:            info.CDID,
-		OpenUDID:        info.OpenUDID,
-		TTReq:           info.TTReq,
-		StoreRegion:     info.StoreRegion,
-		StoreRegionSrc:  info.StoreRegionSrc,
-		Model:           info.Model,
-		Brand:           info.Brand,
-		OSVersion:       info.OSVersion,
-		OSAPI:           info.OSAPI,
-		Resolution:      info.Resolution,
-		DPI:             info.DPI,
-		Channel:         info.Channel,
-		Build:           info.Build,
-		VersionCode:     "74332",
-		VersionName:     "7.4.3.32",
-		ManifestVersion: "74332",
-		UpdateVersion:   "74332",
-		PVPlayer:        "74332",
-	}
-}
-
-// deviceInfoOf 把协议层设备映射回持久化结构。
-func deviceInfoOf(dev hgproto.Device) device.Info {
-	return device.Info{
-		DeviceID:       dev.DeviceID,
-		IID:            dev.IID,
-		CDID:           dev.CDID,
-		OpenUDID:       dev.OpenUDID,
-		TTReq:          dev.TTReq,
-		StoreRegion:    dev.StoreRegion,
-		StoreRegionSrc: dev.StoreRegionSrc,
-		Model:          dev.Model,
-		Brand:          dev.Brand,
-		OSVersion:      dev.OSVersion,
-		OSAPI:          dev.OSAPI,
-		Resolution:     dev.Resolution,
-		DPI:            dev.DPI,
-		Channel:        dev.Channel,
-		Build:          dev.Build,
-		VersionCode:    dev.VersionCode,
-		VersionName:    dev.VersionName,
-	}
-}

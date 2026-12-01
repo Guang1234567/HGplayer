@@ -11,27 +11,25 @@ import (
 	"hgplayer/internal/account"
 	"hgplayer/internal/archive"
 	"hgplayer/internal/cache"
-	"hgplayer/internal/hgproto"
 	"hgplayer/internal/logx"
 	"hgplayer/internal/media"
-	"hgplayer/internal/sign"
+	"hgplayer/internal/og"
 )
 
-// Server 是应用的 HTTP 服务，持有配置、签名器、协议客户端、日志器、
+// Server 是应用的 HTTP 服务，持有配置、协议客户端、日志器、
 // 会话、档案包与缓存。
 type Server struct {
 	cfg     Config
-	signer  sign.Signer
 	logger  *logx.Logger
 	account *account.Manager
 	archive *archive.Store
 	cache   *cache.Store
-	proto   *hgproto.Client
+	proto   *og.Client
 	media   *media.Proxy
 }
 
 // New 创建服务实例。logger/account/archive 为空时使用默认实例。
-func New(cfg Config, signer sign.Signer) *Server {
+func New(cfg Config) *Server {
 	l := cfg.Logger
 	if l == nil {
 		l = logx.New(logx.Options{TailLines: 200})
@@ -46,7 +44,6 @@ func New(cfg Config, signer sign.Signer) *Server {
 	}
 	return &Server{
 		cfg:     cfg,
-		signer:  signer,
 		logger:  l,
 		account: mgr,
 		archive: st,
