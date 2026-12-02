@@ -9,9 +9,9 @@ require (
 
 // 协议层改用 openhongguo SDK；内部模块路径仍沿用上游声明的
 // github.com/beilunyang/openhongguo，源码取自个人 fork 的 dev 分支
-// （当前 HEAD 快照 1e803d582372，2026-12-01）。需要跟随 dev 更新时，
+// （当前 HEAD 快照 ee4a8116677e，2026-12-02）。需要跟随 dev 更新时，
 // 把右侧换成 github.com/Guang1234567/openhongguo dev 后执行 go get -u。
-replace github.com/beilunyang/openhongguo => github.com/Guang1234567/openhongguo v0.4.2-0.20261201160038-1e803d582372
+replace github.com/beilunyang/openhongguo => github.com/Guang1234567/openhongguo v0.4.2-0.20261202155353-ee4a8116677e
 
 require (
 	github.com/adrg/xdg v0.5.3 // indirect
