@@ -49,7 +49,13 @@ func main() {
 	// 因此发布版本不会带调试端口。
 	var browserArgs []string
 	if os.Getenv("FRONTEND_DEVSERVER_URL") != "" {
-		browserArgs = []string{"--remote-debugging-port=9222"}
+		// 调试端口可由 HGPLAYER_DEBUG_PORT 覆盖，默认 9222；仅开发模式开放，
+		// 生产构建不设置 FRONTEND_DEVSERVER_URL，因此不带调试端口。
+		debugPort := os.Getenv("HGPLAYER_DEBUG_PORT")
+		if debugPort == "" {
+			debugPort = "9222"
+		}
+		browserArgs = []string{"--remote-debugging-port=" + debugPort}
 	}
 
 	// 除桌面窗口外，再开放一个同源 HTTP 服务，便于用系统浏览器（含局域网内
